@@ -1,11 +1,14 @@
+import pathlib
+import pandas as pd
+
+
 def pregunta_01():
-    """
-    Calcule la suma de los valores de la segunda columna (`value`) del
-    archivo `data/data.csv.gz` y retorne el resultado como un número entero.
+  BASE_DIR = pathlib.Path(__file__).resolve().parent.parent
+  df = pd.read_csv(
+      BASE_DIR / "data" / "data.csv.gz",
+      sep="\t",
+      header=None,
+      compression="gzip",
+  )
 
-    Ejemplo del formato de la respuesta:
-
-        214
-    """
-
-    raise NotImplementedError
+  return int(df[1].sum())
