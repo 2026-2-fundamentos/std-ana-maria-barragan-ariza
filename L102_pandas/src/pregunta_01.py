@@ -1,3 +1,8 @@
+
+
+import pathlib
+import pandas as pd
+
 def pregunta_01():
     """
     ¿Cuántos registros tiene la tabla `data/tbl0.tsv`? Retorne la cantidad
@@ -7,5 +12,9 @@ def pregunta_01():
 
         40
     """
-
-    raise NotImplementedError
+    BASE_DIR = pathlib.Path(__file__).resolve().parent.parent
+    df = pd.read_csv(
+        BASE_DIR / "data" / "tbl0.tsv",
+        sep="\t",
+    )
+    return int(df.shape[0])

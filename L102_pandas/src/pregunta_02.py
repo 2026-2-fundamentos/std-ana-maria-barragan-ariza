@@ -1,3 +1,6 @@
+import pathlib
+import pandas as pd
+
 def pregunta_02():
     """
     ¿Cuántas columnas tiene la tabla `data/tbl0.tsv`? Retorne la cantidad
@@ -7,5 +10,11 @@ def pregunta_02():
 
         4
     """
+    BASE_DIR = pathlib.Path(__file__).resolve().parent.parent
+    df = pd.read_csv(
+        BASE_DIR / "data" / "tbl0.tsv",
+        sep="\t",
+    )
 
-    raise NotImplementedError
+    return int(df.shape[1])
+

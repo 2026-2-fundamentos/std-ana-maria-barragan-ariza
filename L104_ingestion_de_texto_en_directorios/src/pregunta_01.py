@@ -1,3 +1,6 @@
+import pathlib
+import pandas as pd
+
 def pregunta_01():
     """
     Las frases de este laboratorio no están en una tabla, sino en miles de
@@ -25,5 +28,10 @@ def pregunta_01():
         "Cardona slowed her vehicle , turned around ...",neutral
         ...
     """
+    BASE_PATH = pathlib.Path(__file__).parent.parent
+    data_path_train = pd.read_txt(BASE_PATH / "data" / "train" / "negative")
+    data_path_test = pd.read_txt(BASE_PATH / "data" / "test" / "sentiment_data.csv")
+
+
 
     raise NotImplementedError

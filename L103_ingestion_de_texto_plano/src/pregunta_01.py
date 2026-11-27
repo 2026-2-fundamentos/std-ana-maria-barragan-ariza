@@ -1,3 +1,7 @@
+import pandas as pd
+import re
+import pathlib
+
 def pregunta_01():
     """
     El archivo `data/clusters_report.txt` es un reporte de clústeres de
@@ -25,5 +29,51 @@ def pregunta_01():
         1        2                         102                          15.4
         ...
     """
+    base_dir = pathlib.Path(__file__).resolve().parent.parent
+    archivo = base_dir / "data" / "clusters_report.txt"
 
-    raise NotImplementedError
+    patron = re.compile(r"^\s*(\d+)\s+(\d+)\s+([\d,]+)\s+%\s+(.*)$")
+    registros = []
+    actual = None
+
+    for linea in archivo.read_text(encoding="utf-8").splitlines():
+        coincidencia = patron.match(linea)
+
+        if coincidencia:
+            if actual is not None:
+                registros.append(actual)
+
+            cluster, cantidad, porcentaje, palabras = coincidencia.groups()
+            actual = {
+                "cluster": int(cluster),
+                "cantidad_de_palabras_clave": int(cantidad),
+                "porcentaje_de_palabras_clave": float(porcentaje.replace(",", ".")),
+                "lineas_palabras": [palabras.strip()],
+            }
+        elif (
+            actual is not None
+            and linea.strip()
+            and not re.fullmatch(r"-+", linea.strip())
+        ):
+            actual["lineas_palabras"].append(linea.strip())
+
+    if actual is not None:
+        registros.append(actual)
+
+    filas = []
+    for registro in registros:
+        palabras = " ".join(registro.pop("lineas_palabras"))
+        palabras = re.sub(r"\s+", " ", palabras).strip()
+        palabras = re.sub(r"\s*,\s*", ", ", palabras).rstrip(". ")
+
+        filas.append({
+            **registro,
+            "principales_palabras_clave": palabras,
+        })
+
+    return pd.DataFrame(filas, columns=[
+        "cluster",
+        "cantidad_de_palabras_clave",
+        "porcentaje_de_palabras_clave",
+        "principales_palabras_clave",
+    ])

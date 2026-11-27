@@ -1,3 +1,7 @@
+import pathlib
+import pandas as pd
+
+
 def pregunta_03():
     """
     Usando `data/tbl0.tsv`, cuente cuántos registros hay para cada categoría
@@ -13,4 +17,10 @@ def pregunta_03():
         ...
     """
 
-    raise NotImplementedError
+    BASE_DIR = pathlib.Path(__file__).resolve().parent.parent
+    df = pd.read_csv(
+        BASE_DIR / "data" / "tbl0.tsv",
+        sep="\t",
+    )
+    
+    return df.groupby("c1").size().sort_index()

@@ -1,3 +1,6 @@
+import pathlib
+import pandas as pd
+
 def pregunta_08():
     """
     Retorne la tabla `data/tbl0.tsv` completa con una columna adicional
@@ -11,5 +14,11 @@ def pregunta_08():
         2    2  B   5  1998-05-02     7
         ...
     """
+    BASE_DIR = pathlib.Path(__file__).resolve().parent.parent
+    df = pd.read_csv(
+        BASE_DIR / "data" / "tbl0.tsv",
+        sep="\t",
+    )
 
-    raise NotImplementedError
+    df["suma"] = df["c0"] + df["c2"]
+    return df

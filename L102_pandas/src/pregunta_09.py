@@ -1,3 +1,7 @@
+import pandas as pd
+import os
+import pathlib
+
 def pregunta_09():
     """
     Retorne la tabla `data/tbl0.tsv` completa con una columna adicional
@@ -12,5 +16,9 @@ def pregunta_09():
         2    2  B   5  1998-05-02  1998
         ...
     """
+    BASE_DIR = pathlib.Path(__file__).resolve().parent.parent
+    data_path = os.path.join(BASE_DIR, "data", "tbl0.tsv")
+    df = pd.read_csv(data_path, sep="\t")
 
-    raise NotImplementedError
+    df["year"] = df["c3"].str[:4]
+    return df
