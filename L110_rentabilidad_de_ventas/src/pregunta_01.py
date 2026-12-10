@@ -1,4 +1,5 @@
 import pandas as pd
+import pathlib
 
 
 def pregunta_01() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
@@ -50,4 +51,94 @@ def pregunta_01() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
         ...
     """
 
-    raise NotImplementedError
+    BASE_PATH = pathlib.Path(__file__).resolve().parent.parent
+    OUT_PATH = BASE_PATH / "submission"
+    OUT_PATH.mkdir(exist_ok=True)
+
+    df = pd.read_csv(
+        BASE_PATH / "data" / "superstore_orders.csv.gz",
+        sep=";",
+        decimal=",",
+        encoding="utf-8-sig",
+    )
+
+    df["is_loss"] = df["Profit"] < 0
+    df["loss_amount"] = (-df["Profit"]).clip(lower=0)
+    df["discount_band"] = pd.cut(
+        df["Discount"],
+        bins=[-float("inf"), 0, 0.05, 0.10, float("inf")],
+        labels=["0%", "1%-5%", "6%-10%", "más de 10%"],
+    )
+
+    summary = pd.DataFrame(
+        [
+            {
+                "lines": len(df),
+                "orders": df["Order ID"].nunique(),
+                "sales": df["Sales"].sum(),
+                "profit": df["Profit"].sum(),
+                "profit_margin": df["Profit"].sum() / df["Sales"].sum(),
+                "loss_lines": df["is_loss"].sum(),
+                "loss_line_rate": df["is_loss"].mean(),
+                "lost_profit": df["loss_amount"].sum(),
+            }
+        ]
+    )
+
+    discounts = (
+        df.groupby("discount_band", observed=False)
+        .agg(
+            lines=("Sales", "size"),
+            sales=("Sales", "sum"),
+            profit=("Profit", "sum"),
+            loss_line_rate=("is_loss", "mean"),
+            lost_profit=("loss_amount", "sum"),
+        )
+        .reset_index()
+    )
+    discounts["profit_margin"] = discounts["profit"] / discounts["sales"]
+    discounts = discounts[
+        [
+            "discount_band",
+            "lines",
+            "sales",
+            "profit",
+            "profit_margin",
+            "loss_line_rate",
+            "lost_profit",
+        ]
+    ]
+
+    segments = (
+        df.groupby(["Customer Segment", "Product Category"])
+        .agg(
+            lines=("Sales", "size"),
+            sales=("Sales", "sum"),
+            profit=("Profit", "sum"),
+            lost_profit=("loss_amount", "sum"),
+        )
+        .reset_index()
+    )
+    segments["profit_margin"] = segments["profit"] / segments["sales"]
+    segments = (
+        segments[segments["lines"] >= 100]
+        .sort_values("lost_profit", ascending=False)
+        .head(5)
+    )
+    segments = segments[
+        [
+            "Customer Segment",
+            "Product Category",
+            "lines",
+            "sales",
+            "profit",
+            "profit_margin",
+            "lost_profit",
+        ]
+    ]
+
+    summary.to_csv(OUT_PATH / "profitability_summary.csv", index=False)
+    discounts.to_csv(OUT_PATH / "discount_summary.csv", index=False)
+    segments.to_csv(OUT_PATH / "priority_segments.csv", index=False)
+
+    return summary, discounts, segments

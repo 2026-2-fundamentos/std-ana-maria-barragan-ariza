@@ -1,4 +1,5 @@
 import pandas as pd
+import pathlib
 
 
 def pregunta_01() -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -57,5 +58,57 @@ def pregunta_01() -> tuple[pd.DataFrame, pd.DataFrame]:
         EV,819223,...,1,1
         ...
     """
+    BASE_PATH = pathlib.Path(__file__).resolve().parent.parent
+    OUT_PATH = BASE_PATH / "submission"
+    OUT_PATH.mkdir(exist_ok=True)
 
-    raise NotImplementedError
+    df = pd.read_csv(BASE_PATH / "data" / "flights_by_carrier_day_hour.csv.gz")
+    measures = ["operated_flights", "delayed_departure_15_flights"]
+
+    hourly = df.groupby("scheduled_departure_hour")[measures].sum().reset_index()
+    hourly["delay_rate"] = (
+        hourly["delayed_departure_15_flights"] / hourly["operated_flights"]
+    )
+
+    detail = df.merge(
+        hourly[["scheduled_departure_hour", "delay_rate"]],
+        on="scheduled_departure_hour",
+    )
+    detail["expected_delayed_flights"] = (
+        detail["operated_flights"] * detail["delay_rate"]
+    )
+
+    carriers = (
+        detail.groupby("reporting_airline")[measures + ["expected_delayed_flights"]]
+        .sum()
+        .reset_index()
+    )
+    carriers = carriers[carriers["operated_flights"] >= 100_000].copy()
+    carriers["delay_rate"] = (
+        carriers["delayed_departure_15_flights"] / carriers["operated_flights"]
+    )
+    carriers["observed_to_expected_ratio"] = (
+        carriers["delayed_departure_15_flights"] / carriers["expected_delayed_flights"]
+    )
+
+    carriers["crude_rank"] = carriers["delay_rate"].rank(ascending=False).astype(int)
+    carriers["adjusted_rank"] = (
+        carriers["observed_to_expected_ratio"].rank(ascending=False).astype(int)
+    )
+    carriers = carriers.sort_values("adjusted_rank")[
+        [
+            "reporting_airline",
+            "operated_flights",
+            "delayed_departure_15_flights",
+            "delay_rate",
+            "expected_delayed_flights",
+            "observed_to_expected_ratio",
+            "crude_rank",
+            "adjusted_rank",
+        ]
+    ]
+
+    hourly.to_csv(OUT_PATH / "hourly_delay_rates.csv", index=False)
+    carriers.to_csv(OUT_PATH / "carrier_adjusted_delays.csv", index=False)
+
+    return hourly, carriers

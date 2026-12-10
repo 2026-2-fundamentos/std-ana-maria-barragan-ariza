@@ -1,4 +1,9 @@
 import pandas as pd
+import pathlib
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
 
 
 def build_cohort_analysis() -> pd.DataFrame:
@@ -44,4 +49,55 @@ def build_cohort_analysis() -> pd.DataFrame:
         ...
     """
 
-    raise NotImplementedError
+    BASE_PATH = pathlib.Path(__file__).resolve().parent.parent
+    OUT_PATH = BASE_PATH / "submission"
+    OUT_PATH.mkdir(exist_ok=True)
+
+    df = pd.read_csv(BASE_PATH / "data" / "sales.csv.gz", parse_dates=["OrderDate"])
+
+    df["order_month"] = df["OrderDate"].dt.to_period("M")
+    df["cohort"] = df.groupby("CustomerID")["order_month"].transform("min")
+
+    df["period_index"] = (df["order_month"].dt.year - df["cohort"].dt.year) * 12 + (
+        df["order_month"].dt.month - df["cohort"].dt.month
+    )
+    df["cohort_month"] = df["cohort"].astype(str)
+
+    retention_table = (
+        df.groupby(["cohort_month", "period_index"])["CustomerID"]
+        .nunique()
+        .reset_index(name="active_customers")
+    )
+
+    retention_table["cohort_size"] = retention_table.groupby("cohort_month")[
+        "active_customers"
+    ].transform("first")
+    retention_table["retention_rate"] = (
+        retention_table["active_customers"] / retention_table["cohort_size"]
+    )
+    retention_table.to_csv(OUT_PATH / "cohort_retention.csv", index=False)
+
+    matrix = retention_table.pivot(
+        index="cohort_month", columns="period_index", values="retention_rate"
+    )
+    fig, ax = plt.subplots(figsize=(10, 6))
+    image = ax.imshow(matrix, cmap="Blues", vmin=0, vmax=1)
+    ax.set_xticks(range(len(matrix.columns)), labels=matrix.columns)
+    ax.set_yticks(range(len(matrix.index)), labels=matrix.index)
+    ax.set_xlabel("Meses desde la primera compra")
+    ax.set_ylabel("Cohorte")
+    ax.set_title("Retención de clientes por cohorte")
+
+    for i in range(matrix.shape[0]):
+        for j in range(matrix.shape[1]):
+            value = matrix.iat[i, j]
+            if pd.notna(value):
+                color = "white" if value > 0.5 else "black"
+                ax.text(j, i, f"{value:.0%}", ha="center", va="center", color=color)
+
+    fig.colorbar(image, ax=ax)
+    fig.tight_layout()
+    fig.savefig(OUT_PATH / "cohort_retention_heatmap.png", dpi=150)
+    plt.close(fig)
+
+    return retention_table
