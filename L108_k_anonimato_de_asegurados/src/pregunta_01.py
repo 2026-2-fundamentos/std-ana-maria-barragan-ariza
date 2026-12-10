@@ -1,3 +1,8 @@
+import json
+import pathlib
+import pandas as pd
+
+
 def pregunta_01():
     """
     Una aseguradora quiere publicar datos de sus afiliados para que un grupo
@@ -80,4 +85,78 @@ def pregunta_01():
         }
     """
 
-    raise NotImplementedError
+    BASE_PATH = pathlib.Path(__file__).resolve().parent.parent
+    OUT_PATH = BASE_PATH / "submission"
+    OUT_PATH.mkdir(exist_ok=True)
+
+    df = pd.read_csv(BASE_PATH / "data" / "insurance.csv.gz")
+
+    original_columns = ["age", "sex", "bmi", "children", "region"]
+    original_classes = df.groupby(original_columns).size()
+
+    df["age_group"] = pd.cut(
+        df["age"],
+        bins=[18, 30, 40, 50, 65],
+        right=False,
+        labels=["18-29", "30-39", "40-49", "50-64"],
+    ).astype(str)
+    df["bmi_group"] = pd.cut(
+        df["bmi"],
+        bins=[0, 18.5, 25, 30, float("inf")],
+        right=False,
+        labels=["bajo peso", "normal", "sobrepeso", "obesidad"],
+    ).astype(str)
+    df["children_group"] = pd.cut(
+        df["children"],
+        bins=[0, 1, 3, float("inf")],
+        right=False,
+        labels=["0", "1-2", "3+"],
+    ).astype(str)
+
+    schemes = {
+        "with_children": ["age_group", "sex", "bmi_group", "children_group", "region"],
+        "without_children": ["age_group", "sex", "bmi_group", "region"],
+    }
+
+    results = {}
+    published_tables = {}
+    for name, columns in schemes.items():
+        class_sizes = df.groupby(columns).size()
+
+        row_class_size = df.groupby(columns)["smoker"].transform("size")
+        published = df[row_class_size >= 5]
+
+        diversity = published.groupby(columns)["smoker"].nunique()
+        no_diversity = published.groupby(columns)["smoker"].transform("nunique") == 1
+
+        results[name] = {
+            "quasi_identifiers": columns,
+            "equivalence_classes": int(len(class_sizes)),
+            "k_before_suppression": int(class_sizes.min()),
+            "suppressed_records": int(len(df) - len(published)),
+            "published_records": int(len(published)),
+            "published_classes": int(len(diversity)),
+            "classes_without_smoker_diversity": int((diversity == 1).sum()),
+            "records_without_smoker_diversity": int(no_diversity.sum()),
+        }
+        published_tables[name] = published
+
+    selected = min(results, key=lambda n: results[n]["suppressed_records"])
+    published = published_tables[selected]
+
+    report = {
+        "original_k": int(original_classes.min()),
+        "original_unique_records": int((original_classes == 1).sum()),
+        "schemes": results,
+        "selected_scheme": selected,
+        "mean_charges_original": float(df["charges"].mean()),
+        "mean_charges_published": float(published["charges"].mean()),
+        "smoker_rate_original": float((df["smoker"] == "yes").mean()),
+        "smoker_rate_published": float((published["smoker"] == "yes").mean()),
+    }
+
+    published[schemes[selected] + ["smoker", "charges"]].to_csv(OUT_PATH / "insurance_published.csv", index=False)
+    with open(OUT_PATH / "privacy_report.json", "w", encoding="utf-8") as f:
+        json.dump(report, f, ensure_ascii=False, indent=2)
+
+    return report

@@ -1,3 +1,8 @@
+import json
+import pathlib
+import pandas as pd
+
+
 def main():
     """
     Antes de limpiar o analizar un conjunto de datos, un analista debe
@@ -47,5 +52,58 @@ def main():
           "country_values": [" Colombia ", "CO", ...]
         }
     """
+    BASE_PATH = pathlib.Path(__file__).resolve().parent.parent
+    OUT_PATH = BASE_PATH / "submission"
+    OUT_PATH.mkdir(exist_ok=True)
+    REPORT_PATH = OUT_PATH / "data_quality_report.json"
 
-    raise NotImplementedError
+    df = pd.read_csv(
+        BASE_PATH / "data" / "ventas.csv.gz", dtype=str, keep_default_na=False
+    )
+    df.columns = [
+        col.replace(chr(0xFEFF), "").strip().lower().replace(" ", "_")
+        for col in df.columns
+    ]
+
+    required_columns = [
+        "supplier_id",
+        "supplier",
+        "country",
+        "city",
+        "purchase_date",
+        "amount",
+        "discount",
+        "weight",
+        "units",
+        "unit_price",
+        "contact_email",
+    ]
+
+    missing_values = df.isin(["", "N/A"])
+
+    valid_email = df["contact_email"].str.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+")
+
+    numeric_units = pd.to_numeric(df["units"], errors="coerce").dropna()
+    invalid_units = (numeric_units <= 0) | (numeric_units % 1 != 0)
+
+    report = {
+        "row_count": int(df.shape[0]),
+        "column_count": int(df.shape[1]),
+        "missing_required_columns": sorted(set(required_columns) - set(df.columns)),
+        "unexpected_columns": sorted(set(df.columns) - set(required_columns)),
+        "duplicate_row_count": int(df.duplicated().sum()),
+        "duplicate_supplier_id_row_count": int(
+            df["supplier_id"].duplicated(keep=False).sum()
+        ),
+        "missing_value_count_by_column": {
+            col: int(missing_values[col].sum()) for col in df.columns
+        },
+        "invalid_email_count": int((~valid_email).sum()),
+        "invalid_unit_count": int(invalid_units.sum()),
+        "country_values": sorted(df["country"].unique().tolist()),
+    }
+
+    with open(REPORT_PATH, "w", encoding="utf-8") as f:
+        json.dump(report, f, ensure_ascii=False, indent=2)
+
+    return report

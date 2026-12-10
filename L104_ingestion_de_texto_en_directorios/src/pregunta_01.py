@@ -29,9 +29,16 @@ def pregunta_01():
         ...
     """
     BASE_PATH = pathlib.Path(__file__).parent.parent
-    data_path_train = pd.read_txt(BASE_PATH / "data" / "train" / "negative")
-    data_path_test = pd.read_txt(BASE_PATH / "data" / "test" / "sentiment_data.csv")
+    OUT_PATH = BASE_PATH / "submission"
 
+    for document in ["train", "test"]:
+        registers = []
+        for sentiment in ["negative", "neutral", "positive"]:
+            folder_path = BASE_PATH / "data" / document / sentiment
+            for file_path in sorted(folder_path.glob("*.txt")):
+                with open(file_path, "r", encoding="utf-8") as f:
+                    phrase = f.read().strip()
+                    registers.append({"phrase": phrase, "target": sentiment})
 
-
-    raise NotImplementedError
+        df = pd.DataFrame(registers)
+        df.to_csv(OUT_PATH / f"{document}_dataset.csv", index=False)

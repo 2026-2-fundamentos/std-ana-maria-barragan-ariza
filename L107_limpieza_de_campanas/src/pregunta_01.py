@@ -1,4 +1,5 @@
 import pandas as pd
+import pathlib
 
 
 def clean_campaign_data() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
@@ -43,4 +44,66 @@ def clean_campaign_data() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
         ...
     """
 
-    raise NotImplementedError
+    BASE_PATH = pathlib.Path(__file__).resolve().parent.parent
+    OUT_PATH = BASE_PATH / "submission"
+    OUT_PATH.mkdir(exist_ok=True)
+
+    tables = []
+    for file_path in sorted(
+        (BASE_PATH / "data").glob("bank-marketing-campaing-*.csv.gz")
+    ):
+        tables.append(pd.read_csv(file_path))
+
+    df = pd.concat(tables, ignore_index=True)
+
+    # Client table
+    client = df[
+        [
+            "client_id",
+            "age",
+            "job",
+            "marital",
+            "education",
+            "credit_default",
+            "mortgage",
+        ]
+    ].copy()
+    client["job"] = (
+        client["job"]
+        .str.replace(".", "", regex=False)
+        .str.replace("-", "_", regex=False)
+    )
+    client["education"] = (
+        client["education"].str.replace(".", "_", regex=False).replace("unknown", pd.NA)
+    )
+    client["credit_default"] = (client["credit_default"] == "yes").astype(int)
+    client["mortgage"] = (client["mortgage"] == "yes").astype(int)
+
+    # Campaign table
+    campaign = df[
+        [
+            "client_id",
+            "number_contacts",
+            "contact_duration",
+            "previous_campaign_contacts",
+            "previous_outcome",
+            "campaign_outcome",
+        ]
+    ].copy()
+    campaign["previous_outcome"] = (campaign["previous_outcome"] == "success").astype(
+        int
+    )
+    campaign["campaign_outcome"] = (campaign["campaign_outcome"] == "yes").astype(int)
+    date_text = "2022-" + df["month"] + "-" + df["day"].astype(str)
+    campaign["last_contact_date"] = pd.to_datetime(
+        date_text, format="%Y-%b-%d"
+    ).dt.strftime("%Y-%m-%d")
+
+    # Economics table
+    economics = df[["client_id", "cons_price_idx", "euribor_three_months"]].copy()
+
+    client.to_csv(OUT_PATH / "client.csv", index=False)
+    campaign.to_csv(OUT_PATH / "campaign.csv", index=False)
+    economics.to_csv(OUT_PATH / "economics.csv", index=False)
+
+    return client, campaign, economics

@@ -1,3 +1,7 @@
+import pandas as pd
+import pathlib
+
+
 def pregunta_01():
     """
     El archivo `data/solicitudes_de_credito.csv.gz` contiene las solicitudes de
@@ -33,5 +37,43 @@ def pregunta_01():
         femenino;comercio;almacen de ropa en;los cerros el vergel;2;...
         ...
     """
+    BASE_PATH = pathlib.Path(__file__).resolve().parent.parent
+    OUT_PATH = BASE_PATH / "submission"
+    OUT_PATH.mkdir(exist_ok=True)
 
-    raise NotImplementedError
+    df = pd.read_csv(BASE_PATH / "data" / "solicitudes_de_credito.csv.gz", sep=";")
+    df = df.drop(columns="Unnamed: 0")
+
+    for col in [
+        "sexo",
+        "tipo_de_emprendimiento",
+        "idea_negocio",
+        "barrio",
+        "línea_credito",
+    ]:
+        df[col] = (
+            df[col]
+            .str.lower()
+            .str.replace("_", " ", regex=False)
+            .str.replace("-", " ", regex=False)
+        )
+
+    df["monto_del_credito"] = pd.to_numeric(
+        df["monto_del_credito"].str.replace(r"[$,\s]", "", regex=True)
+    )
+
+    day_first = pd.to_datetime(
+        df["fecha_de_beneficio"], format="%d/%m/%Y", errors="coerce"
+    )
+    year_first = pd.to_datetime(
+        df["fecha_de_beneficio"], format="%Y/%m/%d", errors="coerce"
+    )
+    df["fecha_de_beneficio"] = day_first.fillna(year_first)
+
+    required_columns = [col for col in df.columns if col != "comuna_ciudadano"]
+    df = df.dropna(subset=required_columns)
+    df = df.drop_duplicates()
+
+    df["estrato"] = df["estrato"].astype(int)
+    df["monto_del_credito"] = df["monto_del_credito"].astype(int)
+    df.to_csv(OUT_PATH / "solicitudes_de_credito.csv", sep=";", index=False)
