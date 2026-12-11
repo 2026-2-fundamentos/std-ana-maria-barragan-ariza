@@ -73,6 +73,17 @@ jobs:
 
           activity_pattern = re.compile(r"^[PL]\d{3}_")
 
+          print("\nRepository root:", repository_root)
+          print("\nDirectories found:")
+          
+          for directory in repository_root.iterdir():
+              if directory.is_dir():
+                  print(
+                      directory.name,
+                      "| pattern:", bool(activity_pattern.match(directory.name)),
+                      "| tests:", (directory / "tests").is_dir()
+                  )
+          
           activities = sorted(
               (
                   directory
@@ -83,7 +94,11 @@ jobs:
               ),
               key=lambda directory: directory.name,
           )
-
+          
+          print("\nValid activities found:", len(activities))
+          
+          for activity in activities:
+              print("-", activity.name)
 
           # -----------------------------------------------------
           # Activity grading
